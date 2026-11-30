@@ -1,0 +1,20 @@
+# Risk assessment
+
+Likelihood/impact: L/M/H. "Check" = how we find out; nothing here has been measured yet.
+
+| # | Risk | L | I | Mitigation | Check |
+|---|---|---|---|---|---|
+| R1 | **I2S duplex driver**: no stock Pi overlay may give simultaneous stereo INMP441 capture + MAX98357A playback on one bus (esp. on Pi 5/RP1). | M | H | Candidates: `googlevoicehat-soundcard` (mic + MAX98357A-style duplex), custom `simple-audio-card` overlay with dummy codecs. Fallback: USB audio interface (configurable HAL). | Phase 2 duplex_test on the Pi |
+| R2 | **Causality / latency**: for broadband noise the anti-noise must reach the error mic no later than the noise does. Needed: acoustic delay (ref mic → error mic) ≥ I/O + processing latency + speaker→error-mic delay. With period 64 @ 16 kHz, buffering alone is ≈ 8 ms (≈ 2.7 m of duct). | H | H | Smaller periods and/or higher rate (e.g. 48 kHz / 32); `SCHED_FIFO`; longer ref→error spacing. Tonal/narrowband noise is predictable and does not strictly require causality, so tone tests (the first milestone) are unaffected. | Phase 5 latency measurement; duct length chosen from it |
+| R3 | **Speaker low-frequency capability**: 50 mm 4 Ω speakers produce little output below ~150–200 Hz without an enclosure; 100 Hz cancellation may be limited by actuator output, not DSP. | H | M | Duct with sealed back volume; measure S(z) magnitude; report 100 Hz honestly; reduce noise source level at 100 Hz so the speaker can match it. | Calibration magnitude plot |
+| R4 | **INMP441 limits**: nominal low-frequency roll-off (internal high-pass, ~60 Hz −3 dB), DC offset, 24-bit-in-32-bit data format, self-noise ~ 33 dBA SPL equivalent, clipping on loud close sources. | M | M | DC removal, format handling in HAL, gain staging by source level; flagged in mic_test. | Phase 2 mic_test |
+| R5 | **Acoustic feedback** from cancellation speaker to the reference mic (feedback path) makes the pure feedforward loop unstable or degrades the reference. | M | H | Mic placement/orientation, foam, spacing; if needed feedback-neutralisation (documented extension). | Measure speaker→ref coupling in Phase 4 |
+| R6 | **Secondary-path model error** caps NR and shrinks stable μ. | M | H | Offline ID with held-out validation, correct sample alignment, re-calibration after any mechanical change, leaky/limited step. | Fit error stored with each profile |
+| R7 | **Instability → loud output / damaged speaker** (4 Ω 5 W driver on a 3 W-class amp). | M | H | Amplitude limit (default low), slew limit, divergence guard, soft start, emergency mute, start with tiny gain; MAX98357A GAIN set to the lowest. | Safety tests in sim; stress test on HW at low volume |
+| R8 | **Linux jitter / xruns** on a non-RT OS. | M | M | `SCHED_FIFO`, mlockall, pinned core, no allocations/locks/IO in RT thread; xrun counters visible. | Phase 5 profiling |
+| R9 | **Clock domains**: if the noise source uses a *different* device (USB dongle), its clock drifts relative to I2S; tone phase/level comparison across runs is affected. | M | L–M | Prefer same-bus second channel; otherwise the reference mic still measures the noise acoustically, so ANC itself is unaffected. | Phase 2 |
+| R10 | **Measured NR is optimistic** at the error mic (local cancellation; amplification elsewhere). | H | M | Independent verification mic / SPL meter at a second position; state in all results. | Phase 7 |
+| R11 | **Mic channel mix-up / wiring** (L/R pin, SD to wrong GPIO, 3.3 V vs 5 V). | M | M | WIRING.md pin table, `mic_test` detects dead / duplicate channels. | Phase 2 |
+| R12 | **Simulated results mistaken for hardware results.** | M | H | `source` tag in every frame/file/CSV; permanent banner; separate tables. | Review of every plot/export |
+| R13 | **Schedule**: dashboard polish eats DSP/HW time. | M | M | Strict phase order; dashboard only after Phase 4–5. | Roadmap review |
+| R14 | Pi model unconfirmed (proposal: Pi 5 8 GB; a Pi 4 changes overlay/clock details and CPU headroom). | M | M | Engine builds on both; filter lengths set by measurement. | Ask owner |
